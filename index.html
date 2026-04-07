@@ -1,0 +1,1188 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ePlanner - Vazifalar</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Flatpickr (Kalendar) -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
+    <link id="flatpickr-theme" rel="stylesheet" type="text/css" href="https://npmcdn.com/flatpickr/dist/themes/light.css">
+    <!-- SortableJS (Drag and Drop) -->
+    <script src="https://cdn.jsdelivr.net/npm/sortablejs@latest/Sortable.min.js"></script>
+    <!-- Chart.js (Statistika grafiklari) -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Flatpickr JS -->
+    <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+    
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        darkBg: '#0f1115',
+                        panelDark: '#181a20',
+                        lightBg: '#f3f4f6',
+                        panelLight: '#ffffff',
+                        brandYellow: '#f5a623',
+                        brandTeal: '#00d0b0'
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body { transition: background-color 0.3s ease, color 0.3s ease; }
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #9ca3af; border-radius: 10px; }
+        .dark ::-webkit-scrollbar-thumb { background: #374151; }
+        
+        .checkbox-custom {
+            appearance: none; background-color: transparent; margin: 0;
+            width: 22px; height: 22px; border: 2px solid #9ca3af; border-radius: 50%;
+            display: grid; place-content: center; cursor: pointer; transition: all 0.2s ease;
+        }
+        .dark .checkbox-custom { border-color: #4b5563; }
+        .checkbox-custom::before {
+            content: ""; width: 10px; height: 10px;
+            clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%);
+            transform: scale(0); transition: 120ms transform ease-in-out; background-color: #ffffff;
+        }
+        .dark .checkbox-custom::before { background-color: #0f1115; }
+        .checkbox-custom:checked { background-color: #00d0b0; border-color: #00d0b0; }
+        .checkbox-custom:checked::before { transform: scale(1.2); }
+
+        /* Habit Checkbox */
+        .habit-check {
+            width: 28px; height: 28px; border-radius: 8px; border: 2px solid #e5e7eb;
+            display: flex; align-items: center; justify-content: center; cursor: pointer;
+            transition: all 0.2s; background: white;
+        }
+        .dark .habit-check { border-color: #374151; background: #181a20; }
+        .habit-check.done { background-color: #00d0b0; border-color: #00d0b0; color: white; }
+        
+        input:focus, button:focus, select:focus { outline: none; }
+        .scrollbar-hide::-webkit-scrollbar { display: none; }
+        .flatpickr-input[readonly] { background-color: transparent; }
+        
+        .task-item { animation: fadeIn 0.3s ease forwards; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+        
+        @keyframes pulseGlow {
+            0% { box-shadow: 0 0 0 0 rgba(245, 166, 35, 0.4); }
+            70% { box-shadow: 0 0 0 10px rgba(245, 166, 35, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(245, 166, 35, 0); }
+        }
+        .auto-detected { animation: pulseGlow 1.5s ease-out; }
+
+        .hidden-dropdown { opacity: 0; transform: scaleY(0); pointer-events: none; }
+        .dropdown-menu-anim { transform-origin: top; transition: transform 0.2s ease, opacity 0.2s ease; }
+
+        .sortable-ghost { opacity: 0.4; background-color: #f5a62320; border: 1px dashed #f5a623; }
+        .drag-handle { cursor: grab; }
+        .drag-handle:active { cursor: grabbing; }
+        
+        /* Kanban Styles */
+        .kanban-col { min-height: 200px; }
+        .kanban-board { display: flex; gap: 1rem; overflow-x: auto; padding-bottom: 10px; }
+        .kanban-board::-webkit-scrollbar { height: 6px; }
+        .kanban-column-wrapper { flex: 1; min-width: 260px; max-width: 33%; }
+        @media (max-width: 768px) { .kanban-column-wrapper { min-width: 85%; } }
+
+        .pomodoro-ring { transition: stroke-dashoffset 1s linear; }
+    </style>
+</head>
+<body class="bg-lightBg text-gray-800 dark:bg-darkBg dark:text-gray-200 font-sans min-h-screen p-4 sm:p-8 flex justify-center items-start">
+
+    <!-- Konfetti konteyner -->
+    <div id="confetti-container" class="fixed inset-0 pointer-events-none z-[100] overflow-hidden"></div>
+
+    <div class="max-w-5xl w-full relative z-10">
+        
+        <!-- Yuqori qism (Header) -->
+        <header class="flex flex-col md:flex-row justify-between items-start md:items-end mb-6 gap-4">
+            <div class="flex justify-between w-full md:w-auto items-start">
+                <div>
+                    <h1 class="text-4xl font-extrabold tracking-tight" style="font-family: Georgia, serif;">
+                        <span class="text-gray-900 dark:text-white transition-colors">e</span><span class="text-brandYellow">Planner</span>
+                    </h1>
+                    <div id="level-badge" class="flex items-center gap-3 mt-2 cursor-pointer hover:opacity-80 transition-opacity" title="Darajalar haqida ma'lumot">
+                        <div class="text-xs font-extrabold bg-gradient-to-r from-brandYellow to-orange-500 text-white px-2.5 py-0.5 rounded shadow-sm flex items-center gap-1">
+                            <i class="fa-solid fa-star text-[10px]"></i> Lvl <span id="level-display">1</span>
+                        </div>
+                        <div class="flex flex-col justify-center w-24">
+                            <div class="w-full bg-gray-200 dark:bg-gray-700 rounded-full h-1.5 overflow-hidden">
+                                <div id="xp-bar" class="h-full bg-brandYellow transition-all duration-500" style="width: 0%"></div>
+                            </div>
+                            <span class="text-[9px] text-gray-500 font-bold mt-0.5" id="xp-text">0/100 XP</span>
+                        </div>
+                    </div>
+                </div>
+                <button id="theme-toggle-mobile" class="md:hidden p-2 text-gray-500 dark:text-gray-400 hover:text-brandYellow transition-colors">
+                    <i class="fa-solid fa-moon text-xl"></i>
+                </button>
+            </div>
+            
+            <div class="flex flex-wrap items-center gap-3 w-full md:w-auto justify-between md:justify-end">
+                <button id="theme-toggle-desktop" class="hidden md:flex p-2 text-gray-500 dark:text-gray-400 hover:text-brandYellow transition-colors bg-panelLight dark:bg-panelDark border border-gray-200 dark:border-gray-700/50 rounded-full shadow-sm">
+                    <i class="fa-solid fa-moon"></i>
+                </button>
+                <button id="focus-btn" class="bg-panelLight dark:bg-panelDark border border-red-200 dark:border-red-900/50 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-full px-3 py-2 text-sm flex items-center gap-2 transition-colors shadow-sm text-red-500 font-medium">
+                    <i class="fa-solid fa-stopwatch"></i> <span class="hidden sm:inline">Fokus</span>
+                </button>
+                <button id="dashboard-toggle-btn" class="bg-panelLight dark:bg-panelDark border border-blue-200 dark:border-blue-900/50 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-full px-3 py-2 text-sm flex items-center gap-2 transition-colors shadow-sm text-blue-500 font-medium">
+                    <i class="fa-solid fa-chart-pie"></i> <span class="hidden sm:inline">Statistika</span>
+                </button>
+                <button id="share-tasks-btn" class="bg-panelLight dark:bg-panelDark border border-green-200 dark:border-green-900/50 hover:bg-green-50 dark:hover:bg-green-900/20 rounded-full px-3 py-2 text-sm flex items-center gap-2 transition-colors shadow-sm text-green-500 font-medium" title="Vazifalarni ulashish">
+                    <i class="fa-solid fa-share-nodes"></i>
+                </button>
+            </div>
+        </header>
+
+        <!-- DASHBOARD -->
+        <div id="dashboard-panel" class="hidden bg-panelLight dark:bg-panelDark border border-blue-100 dark:border-blue-900/30 rounded-2xl p-4 sm:p-6 mb-6 shadow-xl transition-all shadow-blue-500/10">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-lg font-bold flex items-center gap-2"><i class="fa-solid fa-chart-line text-blue-500"></i> Haftalik Faollik</h2>
+                <button id="export-chart-btn" class="text-xs bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-600 dark:text-gray-300 px-3 py-1.5 rounded-lg font-semibold transition flex items-center gap-1.5">
+                    <i class="fa-solid fa-image"></i> Grafikni yuklash
+                </button>
+            </div>
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
+                <div class="bg-gray-50 dark:bg-[#0f1115] p-3 rounded-xl border border-gray-100 dark:border-gray-800 text-center">
+                    <i class="fa-solid fa-fire-flame-curved text-orange-500 text-xl mb-1"></i>
+                    <div class="text-xs text-gray-500 font-medium">Uzluksizlik</div>
+                    <div id="streak-count" class="text-xl font-bold text-gray-800 dark:text-gray-200">0 kun</div>
+                </div>
+                <div class="bg-gray-50 dark:bg-[#0f1115] p-3 rounded-xl border border-gray-100 dark:border-gray-800 text-center">
+                    <i class="fa-solid fa-check-double text-brandTeal text-xl mb-1"></i>
+                    <div class="text-xs text-gray-500 font-medium">Oy davomida</div>
+                    <div id="month-completed" class="text-xl font-bold text-gray-800 dark:text-gray-200">0 ta</div>
+                </div>
+                <div class="col-span-2 bg-gray-50 dark:bg-[#0f1115] p-2 rounded-xl border border-gray-100 dark:border-gray-800 h-32 relative bg-white dark:bg-[#0f1115]" id="chart-container">
+                    <canvas id="activityChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- 🆕 ODATLAR TREKERI (Habits Builder) -->
+        <div class="mb-6">
+            <div class="flex justify-between items-end mb-2">
+                <h2 class="text-sm font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider flex items-center gap-2">
+                    <i class="fa-solid fa-seedling text-green-500"></i> Kunlik Odatlar
+                </h2>
+                <button id="add-habit-btn" class="text-xs text-brandYellow hover:text-yellow-600 font-bold transition">
+                    + Odat qo'shish
+                </button>
+            </div>
+            
+            <div class="flex gap-3 overflow-x-auto scrollbar-hide pb-2" id="habits-list">
+                <!-- JS orqali qo'shiladi -->
+            </div>
+
+            <!-- Odat qo'shish formasi (Yashirin) -->
+            <form id="habit-form" class="hidden mt-2 flex gap-2">
+                <input type="text" id="habit-input" placeholder="Yangi odat (Masalan: 2L suv ichish)" class="flex-1 bg-panelLight dark:bg-panelDark border border-gray-200 dark:border-gray-700 rounded-xl px-4 py-2 text-sm focus:border-brandYellow transition dark:text-white" required>
+                <input type="text" id="habit-icon-input" placeholder="Ikonka (Masalan: 💧)" class="w-20 bg-panelLight dark:bg-panelDark border border-gray-200 dark:border-gray-700 rounded-xl px-2 py-2 text-center text-sm focus:border-brandYellow transition dark:text-white">
+                <button type="submit" class="bg-brandYellow hover:bg-yellow-500 text-white font-bold px-4 py-2 rounded-xl transition text-sm">Qo'shish</button>
+                <button type="button" id="cancel-habit-btn" class="bg-gray-200 dark:bg-gray-700 text-gray-600 dark:text-gray-300 font-bold px-3 py-2 rounded-xl transition text-sm"><i class="fa-solid fa-xmark"></i></button>
+            </form>
+        </div>
+
+        <!-- Kunlik Progress Bar -->
+        <div class="mb-6">
+            <div class="flex justify-between items-end mb-2">
+                <span id="current-date" class="text-gray-500 dark:text-gray-400 text-xs sm:text-sm font-semibold tracking-wider uppercase"></span>
+                <span id="progress-text" class="text-gray-700 dark:text-gray-300 text-xs sm:text-sm font-bold">0%</span>
+            </div>
+            <div class="w-full bg-gray-200 dark:bg-panelDark rounded-full h-1.5 shadow-inner">
+                <div id="progress-bar" class="bg-brandTeal h-1.5 rounded-full transition-all duration-500" style="width: 0%"></div>
+            </div>
+        </div>
+
+        <!-- Yaratish/Tahrirlash paneli -->
+        <div class="bg-panelLight dark:bg-panelDark border border-gray-200 dark:border-gray-800 rounded-2xl p-4 sm:p-6 mb-6 shadow-xl dark:shadow-2xl transition-colors relative z-20">
+            <div id="edit-badge" class="hidden absolute -top-3 left-6 bg-brandYellow text-white text-xs font-bold px-3 py-1 rounded-full shadow-md">
+                <i class="fa-solid fa-pen mr-1"></i> Tahrirlash rejimi
+            </div>
+
+            <form id="task-form" class="flex flex-col gap-4">
+                <div class="flex-1 relative">
+                    <input type="text" id="task-input" placeholder="Nima ish qilishingiz kerak?" class="w-full text-lg bg-transparent border-b border-gray-300 dark:border-gray-700 focus:border-brandYellow text-gray-800 dark:text-white placeholder-gray-400 dark:placeholder-gray-500 py-2 transition font-medium pr-8" required autocomplete="off">
+                    <i id="magic-icon" class="fa-solid fa-wand-magic-sparkles absolute right-2 top-1/2 transform -translate-y-1/2 text-brandYellow opacity-0 transition-opacity" title="Kategoriya avtomatik topildi!"></i>
+                </div>
+                
+                <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+                    <!-- Kategoriya Dropdown -->
+                    <div class="relative group flex-1 sm:flex-none sm:w-40" id="create-cat-container">
+                        <button type="button" id="create-cat-btn" class="w-full flex items-center justify-between bg-gray-50 dark:bg-[#0f1115] border border-gray-200 dark:border-gray-700 hover:border-gray-300 dark:hover:border-gray-500 rounded-lg px-3 py-2.5 text-sm text-gray-700 dark:text-gray-300 transition shadow-sm">
+                            <div class="flex items-center gap-2">
+                                <i id="create-cat-icon" class="fa-solid fa-user text-purple-500 dark:text-purple-400 w-4 text-center"></i>
+                                <span id="create-cat-text" class="font-medium">Shaxsiy</span>
+                            </div>
+                            <i class="fa-solid fa-chevron-down text-[10px] text-gray-400"></i>
+                        </button>
+                        
+                        <ul id="create-cat-dropdown" class="hidden-dropdown dropdown-menu-anim absolute z-20 w-full mt-1 bg-white dark:bg-[#181a20] border border-gray-200 dark:border-gray-700 rounded-lg shadow-lg overflow-hidden py-1">
+                            <li class="create-cat-option px-4 py-2 hover:bg-gray-100 dark:hover:bg-gray-800 cursor-pointer flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300 transition" data-value="Shaxsiy"><i class="fa-solid fa-user text-purple-500 dark:text-purple-400 w-4 text-center"></i> Shaxsiy</li>
+                            <li class="create-cat-option px-4 py-2 hover:bg-gray-100 dark:hover:bg-gray-800 cursor-pointer flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300 transition" data-value="Ish"><i class="fa-solid fa-briefcase text-orange-500 dark:text-orange-400 w-4 text-center"></i> Ish</li>
+                            <li class="create-cat-option px-4 py-2 hover:bg-gray-100 dark:hover:bg-gray-800 cursor-pointer flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300 transition" data-value="O'qish"><i class="fa-solid fa-book text-pink-500 dark:text-pink-400 w-4 text-center"></i> O'qish</li>
+                            <li class="create-cat-option px-4 py-2 hover:bg-gray-100 dark:hover:bg-gray-800 cursor-pointer flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300 transition" data-value="Sog'liq"><i class="fa-solid fa-person-running text-green-500 dark:text-green-400 w-4 text-center"></i> Sog'liq</li>
+                            <li class="create-cat-option px-4 py-2 hover:bg-gray-100 dark:hover:bg-gray-800 cursor-pointer flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300 transition" data-value="Xarid"><i class="fa-solid fa-cart-shopping text-blue-500 dark:text-blue-400 w-4 text-center"></i> Xarid</li>
+                            <li class="create-cat-option px-4 py-2 hover:bg-gray-100 dark:hover:bg-gray-800 cursor-pointer flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300 transition" data-value="Boshqa"><i class="fa-solid fa-bolt text-gray-500 dark:text-gray-400 w-4 text-center"></i> Boshqa</li>
+                        </ul>
+                    </div>
+
+                    <!-- Muddati -->
+                    <div class="relative flex-1">
+                        <input type="text" id="task-date" placeholder="Muddati & Vaqt" class="w-full bg-gray-50 dark:bg-[#0f1115] border border-gray-200 dark:border-gray-700 hover:border-gray-300 dark:hover:border-gray-500 rounded-lg pl-4 pr-10 py-2.5 text-sm text-gray-700 dark:text-gray-300 cursor-pointer focus:ring-1 focus:ring-brandYellow transition shadow-sm font-medium">
+                        <i class="fa-regular fa-calendar absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 pointer-events-none"></i>
+                    </div>
+
+                    <!-- 🆕 Takrorlanuvchi (Recurring) -->
+                    <div class="relative group flex-none w-full sm:w-32" title="Takrorlanish">
+                        <select id="task-recurring" class="w-full appearance-none bg-gray-50 dark:bg-[#0f1115] border border-gray-200 dark:border-gray-700 hover:border-gray-300 dark:hover:border-gray-500 rounded-lg pl-8 pr-4 py-2.5 text-sm text-gray-700 dark:text-gray-300 cursor-pointer focus:ring-1 focus:ring-brandYellow transition shadow-sm font-medium">
+                            <option value="none">Bir marta</option>
+                            <option value="daily">Har kuni</option>
+                            <option value="weekly">Har hafta</option>
+                            <option value="monthly">Har oy</option>
+                        </select>
+                        <i class="fa-solid fa-rotate absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 pointer-events-none text-xs"></i>
+                        <i class="fa-solid fa-chevron-down absolute right-2 top-1/2 transform -translate-y-1/2 text-gray-400 pointer-events-none text-[10px]"></i>
+                    </div>
+
+                    <div class="flex gap-2 w-full sm:w-auto mt-2 sm:mt-0">
+                        <button type="button" id="cancel-edit-btn" class="hidden flex-1 sm:flex-none bg-gray-200 hover:bg-gray-300 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-800 dark:text-white font-bold py-2.5 px-4 rounded-lg transition"><i class="fa-solid fa-xmark"></i></button>
+                        <button type="submit" id="submit-btn" class="flex-[3] sm:flex-none bg-brandYellow hover:bg-yellow-500 text-white dark:text-darkBg font-bold py-2.5 px-6 rounded-lg transition shadow-lg shadow-yellow-500/30">Qo'shish</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+
+        <!-- Filtrlar va View Toggle Qismi -->
+        <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-4 gap-3 relative z-10 border-b border-gray-200 dark:border-gray-800 pb-4">
+            <div class="flex items-center gap-2">
+                <!-- 🆕 View Toggle (List / Kanban) -->
+                <div class="bg-gray-200 dark:bg-[#181a20] p-1 rounded-lg flex items-center shadow-inner mr-2">
+                    <button id="view-list-btn" class="px-3 py-1.5 rounded-md text-xs font-bold transition bg-white dark:bg-gray-700 text-gray-800 dark:text-white shadow-sm" title="Ro'yxat ko'rinishi">
+                        <i class="fa-solid fa-list"></i>
+                    </button>
+                    <button id="view-kanban-btn" class="px-3 py-1.5 rounded-md text-xs font-bold transition text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-white" title="Kanban Doskasi">
+                        <i class="fa-solid fa-table-columns"></i>
+                    </button>
+                </div>
+
+                <div id="status-filters" class="flex gap-2 overflow-x-auto scrollbar-hide">
+                    <button class="filter-btn active px-3 py-1.5 rounded-lg text-xs font-bold bg-gray-800 text-white dark:bg-gray-200 dark:text-gray-900 transition shadow-sm" data-filter="all">Barchasi</button>
+                    <button class="filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold text-gray-500 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-800 transition" data-filter="todo">Qilinadigan</button>
+                    <button class="filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold text-gray-500 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-800 transition" data-filter="in_progress">Jarayonda</button>
+                    <button class="filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold text-gray-500 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-800 transition" data-filter="done">Bajarilgan</button>
+                </div>
+            </div>
+            
+            <div class="flex items-center gap-3 w-full sm:w-auto justify-between sm:justify-end">
+                
+                <!-- Zamonaviy Filter Dropdown qo'shildi -->
+                <div class="relative group" id="filter-cat-container">
+                    <button type="button" id="filter-cat-btn" class="flex items-center justify-between gap-2 bg-panelLight dark:bg-panelDark border border-gray-200 dark:border-gray-700 hover:border-gray-300 dark:hover:border-gray-600 text-gray-600 dark:text-gray-300 text-xs sm:text-sm font-medium rounded-lg px-3 py-1.5 transition shadow-sm min-w-[160px]">
+                        <div class="flex items-center gap-2">
+                            <i id="filter-cat-icon" class="fa-solid fa-list-check text-gray-500 dark:text-gray-400 w-4 text-center"></i>
+                            <span id="filter-cat-text">Barcha toifalar</span>
+                        </div>
+                        <i class="fa-solid fa-chevron-down text-[10px] text-gray-400"></i>
+                    </button>
+                    
+                    <ul id="filter-cat-dropdown" class="hidden-dropdown dropdown-menu-anim absolute right-0 z-20 w-full min-w-[160px] mt-1 bg-white dark:bg-[#181a20] border border-gray-200 dark:border-gray-700 rounded-lg shadow-lg overflow-hidden py-1">
+                        <li class="filter-cat-option px-3 py-2 hover:bg-gray-100 dark:hover:bg-gray-800 cursor-pointer flex items-center gap-2 text-xs sm:text-sm text-gray-700 dark:text-gray-300 transition" data-value="all"><i class="fa-solid fa-list-check text-gray-500 dark:text-gray-400 w-4 text-center"></i> Barchasi</li>
+                        <li class="filter-cat-option px-3 py-2 hover:bg-gray-100 dark:hover:bg-gray-800 cursor-pointer flex items-center gap-2 text-xs sm:text-sm text-gray-700 dark:text-gray-300 transition" data-value="Shaxsiy"><i class="fa-solid fa-user text-purple-500 dark:text-purple-400 w-4 text-center"></i> Shaxsiy</li>
+                        <li class="filter-cat-option px-3 py-2 hover:bg-gray-100 dark:hover:bg-gray-800 cursor-pointer flex items-center gap-2 text-xs sm:text-sm text-gray-700 dark:text-gray-300 transition" data-value="Ish"><i class="fa-solid fa-briefcase text-orange-500 dark:text-orange-400 w-4 text-center"></i> Ish</li>
+                        <li class="filter-cat-option px-3 py-2 hover:bg-gray-100 dark:hover:bg-gray-800 cursor-pointer flex items-center gap-2 text-xs sm:text-sm text-gray-700 dark:text-gray-300 transition" data-value="O'qish"><i class="fa-solid fa-book text-pink-500 dark:text-pink-400 w-4 text-center"></i> O'qish</li>
+                        <li class="filter-cat-option px-3 py-2 hover:bg-gray-100 dark:hover:bg-gray-800 cursor-pointer flex items-center gap-2 text-xs sm:text-sm text-gray-700 dark:text-gray-300 transition" data-value="Sog'liq"><i class="fa-solid fa-person-running text-green-500 dark:text-green-400 w-4 text-center"></i> Sog'liq</li>
+                        <li class="filter-cat-option px-3 py-2 hover:bg-gray-100 dark:hover:bg-gray-800 cursor-pointer flex items-center gap-2 text-xs sm:text-sm text-gray-700 dark:text-gray-300 transition" data-value="Xarid"><i class="fa-solid fa-cart-shopping text-blue-500 dark:text-blue-400 w-4 text-center"></i> Xarid</li>
+                        <li class="filter-cat-option px-3 py-2 hover:bg-gray-100 dark:hover:bg-gray-800 cursor-pointer flex items-center gap-2 text-xs sm:text-sm text-gray-700 dark:text-gray-300 transition" data-value="Boshqa"><i class="fa-solid fa-bolt text-gray-500 dark:text-gray-400 w-4 text-center"></i> Boshqa</li>
+                    </ul>
+                </div>
+
+                <span id="sort-info" class="text-[10px] text-gray-400 hidden sm:inline"><i class="fa-solid fa-circle-info"></i> Torting</span>
+            </div>
+        </div>
+
+        <!-- 1. RO'YXAT KO'RINISHI (LIST VIEW) -->
+        <ul id="task-list" class="space-y-3 relative z-0">
+            <!-- JS orqali qo'shiladi -->
+        </ul>
+
+        <!-- 2. KANBAN DOSKASI (KANBAN VIEW) - Boshida yashirin -->
+        <div id="kanban-board" class="hidden kanban-board w-full">
+            <!-- To Do -->
+            <div class="kanban-column-wrapper flex flex-col bg-gray-50 dark:bg-[#0f1115] rounded-2xl p-4 border border-gray-200 dark:border-gray-800">
+                <h3 class="font-bold text-gray-700 dark:text-gray-300 mb-3 flex items-center gap-2 text-sm uppercase tracking-wider">
+                    <div class="w-2.5 h-2.5 rounded-full bg-gray-400"></div> Bajarilishi kerak
+                </h3>
+                <ul id="kanban-todo" class="kanban-col flex-1 space-y-3" data-status="todo"></ul>
+            </div>
+            <!-- In Progress -->
+            <div class="kanban-column-wrapper flex flex-col bg-blue-50/50 dark:bg-[#0f1115] rounded-2xl p-4 border border-blue-100 dark:border-blue-900/30">
+                <h3 class="font-bold text-blue-700 dark:text-blue-400 mb-3 flex items-center gap-2 text-sm uppercase tracking-wider">
+                    <div class="w-2.5 h-2.5 rounded-full bg-blue-500 animate-pulse"></div> Jarayonda
+                </h3>
+                <ul id="kanban-progress" class="kanban-col flex-1 space-y-3" data-status="in_progress"></ul>
+            </div>
+            <!-- Done -->
+            <div class="kanban-column-wrapper flex flex-col bg-green-50/50 dark:bg-[#0f1115] rounded-2xl p-4 border border-green-100 dark:border-green-900/30">
+                <h3 class="font-bold text-green-700 dark:text-green-400 mb-3 flex items-center gap-2 text-sm uppercase tracking-wider">
+                    <div class="w-2.5 h-2.5 rounded-full bg-green-500"></div> Bajarildi
+                </h3>
+                <ul id="kanban-done" class="kanban-col flex-1 space-y-3" data-status="done"></ul>
+            </div>
+        </div>
+
+        <!-- Bo'sh holat -->
+        <div id="empty-state" class="hidden flex-col items-center justify-center py-16 text-center relative z-0">
+            <div class="w-20 h-20 bg-gray-100 dark:bg-gray-800/50 rounded-full flex items-center justify-center mb-4 transition-colors">
+                <i class="fa-solid fa-clipboard-check text-3xl text-gray-400 dark:text-gray-600"></i>
+            </div>
+            <h3 class="text-lg font-bold text-gray-700 dark:text-gray-300">Hozircha vazifalar yo'q</h3>
+            <p class="text-sm text-gray-500 dark:text-gray-500 mt-1 max-w-xs">Yangi vazifa qo'shish orqali kuningizni rejalashtiring.</p>
+        </div>
+
+    </div>
+
+    <!-- POMODORO MODAL -->
+    <div id="pomodoro-modal" class="hidden fixed inset-0 bg-black/70 backdrop-blur-sm z-[60] flex items-center justify-center p-4">
+        <div class="bg-panelLight dark:bg-panelDark rounded-3xl p-8 max-w-sm w-full shadow-2xl text-center relative border border-gray-200 dark:border-gray-700 transform scale-95 transition-transform duration-300" id="pomodoro-content">
+            <button id="close-pomodoro" class="absolute top-4 right-4 text-gray-400 hover:text-gray-800 dark:hover:text-white text-xl"><i class="fa-solid fa-xmark"></i></button>
+            <h2 class="text-2xl font-bold mb-6 text-gray-800 dark:text-white"><i class="fa-solid fa-stopwatch text-red-500"></i> Fokus Taymeri</h2>
+            <div class="relative w-48 h-48 mx-auto mb-6 flex items-center justify-center">
+                <svg class="absolute inset-0 w-full h-full transform -rotate-90">
+                    <circle cx="96" cy="96" r="88" stroke="currentColor" stroke-width="8" fill="none" class="text-gray-200 dark:text-gray-800"></circle>
+                    <circle id="pomodoro-circle" cx="96" cy="96" r="88" stroke="currentColor" stroke-width="8" fill="none" class="text-red-500 pomodoro-ring" stroke-dasharray="553" stroke-dashoffset="0" stroke-linecap="round"></circle>
+                </svg>
+                <div id="pomodoro-time" class="text-5xl font-bold text-gray-800 dark:text-white font-mono tracking-tighter">25:00</div>
+            </div>
+            <div class="flex justify-center gap-4 mb-6">
+                <button id="pomodoro-mode-work" class="px-3 py-1 bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-400 rounded-full text-xs font-bold transition">Ishlash (25)</button>
+                <button id="pomodoro-mode-break" class="px-3 py-1 bg-transparent text-gray-500 hover:bg-green-50 dark:hover:bg-green-900/20 hover:text-green-600 dark:hover:text-green-400 rounded-full text-xs font-bold transition">Dam olish (5)</button>
+            </div>
+            <div class="flex justify-center gap-3">
+                <button id="pomodoro-start" class="flex-1 bg-brandYellow hover:bg-yellow-500 text-white dark:text-darkBg font-bold py-3 px-6 rounded-xl transition shadow-lg text-sm uppercase tracking-wide">Boshlash</button>
+                <button id="pomodoro-reset" class="bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700 font-bold py-3 px-5 rounded-xl transition text-sm"><i class="fa-solid fa-rotate-right"></i></button>
+            </div>
+        </div>
+    </div>
+
+    <!-- TASDIQLASH (DELETE) MODAL -->
+    <div id="delete-modal" class="hidden fixed inset-0 bg-black/60 backdrop-blur-sm z-[60] flex items-center justify-center p-4">
+        <div class="bg-panelLight dark:bg-panelDark border border-gray-200 dark:border-gray-700 rounded-2xl p-6 max-w-sm w-full shadow-2xl transform scale-95 transition-transform duration-300" id="delete-content">
+            <div class="w-12 h-12 rounded-full bg-red-100 dark:bg-red-900/30 flex items-center justify-center mb-4 mx-auto">
+                <i class="fa-solid fa-triangle-exclamation text-red-500 text-xl"></i>
+            </div>
+            <h3 class="text-xl font-bold text-gray-800 dark:text-white mb-2 text-center">O'chirish</h3>
+            <p class="text-sm text-gray-500 dark:text-gray-400 mb-6 text-center">Haqiqatan ham o'chirmoqchimisiz? Bu amalni ortga qaytarib bo'lmaydi.</p>
+            <div class="flex justify-center gap-3">
+                <button id="cancel-delete-btn" class="px-5 py-2.5 text-gray-600 dark:text-gray-300 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 rounded-xl font-medium transition w-full">Bekor qilish</button>
+                <button id="confirm-delete-btn" class="px-5 py-2.5 bg-red-500 hover:bg-red-600 text-white rounded-xl font-medium transition shadow-lg shadow-red-500/30 w-full">O'chirish</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- LEVEL INFO MODAL -->
+    <div id="level-modal" class="hidden fixed inset-0 bg-black/60 backdrop-blur-sm z-[60] flex items-center justify-center p-4">
+        <div class="bg-panelLight dark:bg-panelDark border border-gray-200 dark:border-gray-700 rounded-3xl p-6 max-w-md w-full shadow-2xl relative transform scale-95 transition-transform duration-300" id="level-content">
+            <button id="close-level-modal" class="absolute top-4 right-4 text-gray-400 hover:text-gray-800 dark:hover:text-white text-xl"><i class="fa-solid fa-xmark"></i></button>
+            <h3 class="text-xl font-bold text-gray-800 dark:text-white mb-5 text-center"><i class="fa-solid fa-trophy text-brandYellow"></i> Darajalar</h3>
+            <ul class="space-y-3">
+                <li class="flex items-center gap-4 p-3 bg-gray-50 dark:bg-gray-800/50 rounded-xl border border-gray-100 dark:border-gray-700/50">
+                    <span class="w-10 h-10 flex-shrink-0 flex items-center justify-center bg-gray-200 dark:bg-gray-700 rounded-full font-bold text-gray-700 dark:text-gray-300">1-4</span>
+                    <div><p class="font-bold text-gray-800 dark:text-white text-sm">Boshlovchi</p><p class="text-xs text-gray-500 mt-0.5">Kunni rejalashtirishni boshladingiz.</p></div>
+                </li>
+                <li class="flex items-center gap-4 p-3 bg-blue-50 dark:bg-blue-900/10 rounded-xl border border-blue-100 dark:border-blue-900/30">
+                    <span class="w-10 h-10 flex-shrink-0 flex items-center justify-center bg-blue-100 dark:bg-blue-900/50 text-blue-600 dark:text-blue-400 rounded-full font-bold">5-9</span>
+                    <div><p class="font-bold text-gray-800 dark:text-white text-sm">Havaskor</p><p class="text-xs text-gray-500 mt-0.5">Vazifalarni vaqtida tugatuvchi shaxs.</p></div>
+                </li>
+                <li class="flex items-center gap-4 p-3 bg-purple-50 dark:bg-purple-900/10 rounded-xl border border-purple-100 dark:border-purple-900/30">
+                    <span class="w-10 h-10 flex-shrink-0 flex items-center justify-center bg-purple-100 dark:bg-purple-900/50 text-purple-600 dark:text-purple-400 rounded-full font-bold">10+</span>
+                    <div><p class="font-bold text-gray-800 dark:text-white text-sm">Pro Planner</p><p class="text-xs text-gray-500 mt-0.5">Haqiqiy rejalashtirish ustasi!</p></div>
+                </li>
+            </ul>
+        </div>
+    </div>
+
+    <!-- SCRIPT QISMI -->
+    <script>
+        // --- 1. GLOBAL VARIABLES & INIT ---
+        const htmlEl = document.documentElement;
+        let isAppInitialized = false;
+        let activityChartInstance = null;
+        let editingTaskId = null;
+        let taskIdToDelete = null;
+
+        // Data Models
+        let tasks = JSON.parse(localStorage.getItem('taskflow_v3')) || [];
+        tasks.forEach(t => { if(!t.status) t.status = t.completed ? 'done' : 'todo'; });
+        
+        let habits = JSON.parse(localStorage.getItem('eplanner_habits')) || [
+            { id: 'h1', text: '2L Suv ichish', icon: '💧', streak: 0, lastCompleted: null },
+            { id: 'h2', text: 'Kitob o\'qish', icon: '📚', streak: 0, lastCompleted: null }
+        ];
+
+        let userStats = JSON.parse(localStorage.getItem('eplanner_stats')) || { xp: 0, level: 1 };
+        
+        let currentView = localStorage.getItem('eplanner_view') || 'list';
+        let currentFilter = 'all';
+        let currentCategoryFilter = 'all';
+
+        const categoryConfig = {
+            "Shaxsiy": { icon: "fa-user", colorDark: "text-purple-400", colorLight: "text-purple-500", bgDark: "bg-purple-400/10", bgLight: "bg-purple-50" },
+            "Ish": { icon: "fa-briefcase", colorDark: "text-orange-400", colorLight: "text-orange-500", bgDark: "bg-orange-400/10", bgLight: "bg-orange-50" },
+            "O'qish": { icon: "fa-book", colorDark: "text-pink-400", colorLight: "text-pink-500", bgDark: "bg-pink-400/10", bgLight: "bg-pink-50" },
+            "Sog'liq": { icon: "fa-person-running", colorDark: "text-green-400", colorLight: "text-green-500", bgDark: "bg-green-400/10", bgLight: "bg-green-50" },
+            "Xarid": { icon: "fa-cart-shopping", colorDark: "text-blue-400", colorLight: "text-blue-500", bgDark: "bg-blue-400/10", bgLight: "bg-blue-50" },
+            "Boshqa": { icon: "fa-bolt", colorDark: "text-gray-400", colorLight: "text-gray-500", bgDark: "bg-gray-400/10", bgLight: "bg-gray-100" }
+        };
+
+        const autoKeywords = {
+            "Xarid": ["sotib", "olish", "bozor", "non", "go'sht", "suv", "kiyim", "do'kon", "xarid", "zakaz"],
+            "Ish": ["uchrashuv", "loyiha", "hisobot", "mijoz", "kod", "majlis", "ish", "meeting", "qong'iroq"],
+            "O'qish": ["dars", "kitob", "o'qish", "vazifa", "maktab", "univer", "imtihon", "konspekt", "lug'at"],
+            "Sog'liq": ["yugur", "mashq", "doktor", "tish", "suv ichish", "sport", "zal", "dori", "shifokor"]
+        };
+
+        // --- 2. ASOSIY SETUP ---
+        if (localStorage.getItem('theme') === 'dark') { htmlEl.classList.add('dark'); updateThemeUI('dark'); } 
+        else { htmlEl.classList.remove('dark'); updateThemeUI('light'); }
+
+        function updateThemeUI(theme) {
+            const iconClass = theme === 'dark' ? 'fa-sun' : 'fa-moon';
+            document.getElementById('theme-toggle-mobile').innerHTML = `<i class="fa-solid ${iconClass} text-xl"></i>`;
+            document.getElementById('theme-toggle-desktop').innerHTML = `<i class="fa-solid ${iconClass}"></i>`;
+            document.getElementById('flatpickr-theme').href = theme === 'dark' ? "https://npmcdn.com/flatpickr/dist/themes/dark.css" : "https://npmcdn.com/flatpickr/dist/themes/light.css";
+            
+            if(typeof updateChartColors === 'function') updateChartColors(theme);
+            
+            if (isAppInitialized) {
+                if(typeof renderTasks === 'function') renderTasks();
+                if(typeof renderHabits === 'function') renderHabits();
+            }
+        }
+
+        function toggleTheme() {
+            const newTheme = htmlEl.classList.contains('dark') ? 'light' : 'dark';
+            htmlEl.classList.toggle('dark'); localStorage.setItem('theme', newTheme); updateThemeUI(newTheme);
+        }
+        document.getElementById('theme-toggle-mobile').addEventListener('click', toggleTheme);
+        document.getElementById('theme-toggle-desktop').addEventListener('click', toggleTheme);
+
+        // Header Sana
+        const days = ['Yakshanba', 'Dushanba', 'Seshanba', 'Chorshanba', 'Payshanba', 'Juma', 'Shanba'];
+        const months = ['Yanvar', 'Fevral', 'Mart', 'Aprel', 'May', 'Iyun', 'Iyul', 'Avgust', 'Sentabr', 'Oktabr', 'Noyabr', 'Dekabr'];
+        const now = new Date();
+        document.getElementById('current-date').textContent = `${now.getDate()} ${months[now.getMonth()]}, ${days[now.getDay()]}`;
+
+        // --- 3. KATEGORIYA DROPDOWNS (Create & Filter) ---
+        // CREATE DROPDOWN
+        const createCatDropdown = document.getElementById('create-cat-dropdown');
+        const createCatBtn = document.getElementById('create-cat-btn');
+        const taskInput = document.getElementById('task-input');
+        const magicIcon = document.getElementById('magic-icon');
+        let currentCategory = "Shaxsiy";
+
+        createCatBtn.addEventListener('click', (e) => {
+            e.stopPropagation(); createCatDropdown.classList.toggle('hidden-dropdown');
+        });
+        document.querySelectorAll('.create-cat-option').forEach(opt => {
+            opt.addEventListener('click', () => {
+                setCategoryUI(opt.getAttribute('data-value'));
+                createCatDropdown.classList.add('hidden-dropdown');
+            });
+        });
+
+        // FILTER DROPDOWN
+        const filterCatDropdown = document.getElementById('filter-cat-dropdown');
+        const filterCatBtn = document.getElementById('filter-cat-btn');
+
+        filterCatBtn.addEventListener('click', (e) => {
+            e.stopPropagation(); filterCatDropdown.classList.toggle('hidden-dropdown');
+        });
+        document.querySelectorAll('.filter-cat-option').forEach(opt => {
+            opt.addEventListener('click', () => {
+                currentCategoryFilter = opt.getAttribute('data-value');
+                const text = currentCategoryFilter === 'all' ? 'Barcha toifalar' : currentCategoryFilter;
+                const icon = currentCategoryFilter === 'all' ? 'fa-list-check' : categoryConfig[currentCategoryFilter].icon;
+                
+                document.getElementById('filter-cat-text').textContent = text;
+                document.getElementById('filter-cat-icon').className = `fa-solid ${icon} text-gray-500 dark:text-gray-400 w-4 text-center transition-colors`;
+                
+                filterCatDropdown.classList.add('hidden-dropdown');
+                document.getElementById('sort-info').style.display = (currentFilter === 'all' && currentCategoryFilter === 'all') ? 'inline' : 'none';
+                renderTasks();
+            });
+        });
+
+        // Tashqariga bosganda yopish
+        document.addEventListener('click', (e) => {
+            if(!createCatDropdown.contains(e.target) && !createCatBtn.contains(e.target)) createCatDropdown.classList.add('hidden-dropdown');
+            if(!filterCatDropdown.contains(e.target) && !filterCatBtn.contains(e.target)) filterCatDropdown.classList.add('hidden-dropdown');
+        });
+
+        // Aqlli Taxmin Logikasi
+        taskInput.addEventListener('input', (e) => {
+            if (editingTaskId) return;
+            const val = e.target.value.toLowerCase();
+            let matchedCategory = null;
+
+            for(const [cat, words] of Object.entries(autoKeywords)) {
+                if(words.some(w => val.includes(w))) { matchedCategory = cat; break; }
+            }
+
+            if (matchedCategory && currentCategory !== matchedCategory) {
+                setCategoryUI(matchedCategory);
+                createCatBtn.classList.add('auto-detected');
+                magicIcon.classList.replace('opacity-0', 'opacity-100');
+                setTimeout(() => {
+                    createCatBtn.classList.remove('auto-detected');
+                    magicIcon.classList.replace('opacity-100', 'opacity-0');
+                }, 1500);
+            }
+        });
+
+        function setCategoryUI(val) {
+            currentCategory = val;
+            document.getElementById('create-cat-text').textContent = val;
+            const isDark = htmlEl.classList.contains('dark');
+            document.getElementById('create-cat-icon').className = `fa-solid ${categoryConfig[val].icon} ${isDark ? categoryConfig[val].colorDark : categoryConfig[val].colorLight} w-4 text-center transition-colors`;
+        }
+
+        const fpDate = flatpickr("#task-date", { enableTime: true, dateFormat: "d.m.Y H:i", time_24hr: true, minDate: "today", locale: { firstDayOfWeek: 1 }});
+
+        // --- 4. GEYMIFIKATSIYA VA LEVEL MODAL ---
+        const xpText = document.getElementById('xp-text');
+        const xpBar = document.getElementById('xp-bar');
+        const levelDisplay = document.getElementById('level-display');
+
+        const levelBadgeBtn = document.getElementById('level-badge');
+        const levelModal = document.getElementById('level-modal');
+        const levelContent = document.getElementById('level-content');
+        
+        levelBadgeBtn.addEventListener('click', () => {
+            levelModal.classList.remove('hidden');
+            setTimeout(() => levelContent.classList.remove('scale-95'), 10);
+        });
+        document.getElementById('close-level-modal').addEventListener('click', () => {
+            levelContent.classList.add('scale-95');
+            setTimeout(() => levelModal.classList.add('hidden'), 300);
+        });
+
+        function updateXPUI() {
+            const nextLevelXP = userStats.level * 100;
+            levelDisplay.textContent = userStats.level;
+            xpText.textContent = `${userStats.xp}/${nextLevelXP} XP`;
+            const percentage = Math.min(100, (userStats.xp / nextLevelXP) * 100);
+            xpBar.style.width = `${percentage}%`;
+        }
+
+        function addXP(amount) {
+            userStats.xp += amount;
+            let nextLevelXP = userStats.level * 100;
+            
+            if (userStats.xp >= nextLevelXP) {
+                userStats.level++;
+                userStats.xp -= nextLevelXP;
+                showLevelUpEffect();
+            } else if (userStats.xp < 0 && userStats.level > 1) {
+                userStats.level--;
+                userStats.xp = (userStats.level * 100) + userStats.xp;
+            } else if (userStats.xp < 0) {
+                userStats.xp = 0;
+            }
+
+            localStorage.setItem('eplanner_stats', JSON.stringify(userStats));
+            updateXPUI();
+        }
+
+        function showLevelUpEffect() {
+            const colors = ['#f5a623', '#00d0b0', '#ff007f', '#4f46e5'];
+            const container = document.getElementById('confetti-container');
+            for(let i=0; i<40; i++) {
+                const conf = document.createElement('div');
+                conf.className = 'absolute w-2 h-2 rounded-sm opacity-80';
+                conf.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)];
+                conf.style.left = `${Math.random() * 100}vw`;
+                conf.style.top = `-10px`;
+                conf.style.transition = `transform ${Math.random() * 2 + 1}s ease-in, opacity 1.5s ease-in`;
+                container.appendChild(conf);
+                
+                setTimeout(() => {
+                    conf.style.transform = `translateY(100vh) rotate(${Math.random() * 720}deg)`;
+                    conf.style.opacity = '0';
+                }, 50);
+                setTimeout(() => conf.remove(), 3000);
+            }
+            setTimeout(() => {
+                alert(`Tabriklaymiz! 🎉 Siz ${userStats.level}-darajaga ko'tarildingiz!`);
+            }, 500);
+        }
+
+        // --- 5. ODATLAR TREKERI (Habits) ---
+        function checkHabitsStreak() {
+            const todayStr = new Date().toDateString();
+            const yesterday = new Date(); yesterday.setDate(yesterday.getDate() - 1);
+            const yesterdayStr = yesterday.toDateString();
+            let changed = false;
+
+            habits.forEach(h => {
+                if (h.lastCompleted && h.lastCompleted !== todayStr && h.lastCompleted !== yesterdayStr) {
+                    h.streak = 0; changed = true; // Kecha ham bugun ham qilinmasa nolga tushadi
+                }
+            });
+            if(changed) localStorage.setItem('eplanner_habits', JSON.stringify(habits));
+        }
+
+        function renderHabits() {
+            checkHabitsStreak();
+            const container = document.getElementById('habits-list');
+            container.innerHTML = '';
+            const todayStr = new Date().toDateString();
+
+            habits.forEach(h => {
+                const isDone = h.lastCompleted === todayStr;
+                const div = document.createElement('div');
+                div.className = `flex-shrink-0 flex items-center gap-3 p-2.5 pr-4 bg-panelLight dark:bg-panelDark border ${isDone ? 'border-brandTeal' : 'border-gray-200 dark:border-gray-700'} rounded-2xl shadow-sm transition-colors`;
+                div.innerHTML = `
+                    <div class="habit-check ${isDone ? 'done' : ''}" data-id="${h.id}" title="Bajarildi deb belgilash">
+                        <i class="fa-solid fa-check text-sm ${isDone ? 'block' : 'hidden'}"></i>
+                    </div>
+                    <div class="flex flex-col">
+                        <span class="text-sm font-bold text-gray-800 dark:text-gray-200 leading-tight">${h.icon} ${h.text}</span>
+                        <span class="text-[10px] text-gray-500 font-semibold mt-0.5">🔥 Streak: ${h.streak}</span>
+                    </div>
+                    <button class="delete-habit-btn ml-2 text-gray-300 hover:text-red-500 transition" data-id="${h.id}"><i class="fa-solid fa-xmark text-xs"></i></button>
+                `;
+                container.appendChild(div);
+            });
+        }
+
+        document.getElementById('habits-list').addEventListener('click', (e) => {
+            const checkBtn = e.target.closest('.habit-check');
+            const delBtn = e.target.closest('.delete-habit-btn');
+            
+            if (checkBtn) {
+                const h = habits.find(x => x.id === checkBtn.dataset.id);
+                const todayStr = new Date().toDateString();
+                if(h.lastCompleted !== todayStr) {
+                    h.lastCompleted = todayStr;
+                    h.streak++;
+                    addXP(5);
+                } else {
+                    h.lastCompleted = null;
+                    h.streak = Math.max(0, h.streak - 1);
+                    addXP(-5);
+                }
+                localStorage.setItem('eplanner_habits', JSON.stringify(habits));
+                renderHabits();
+            }
+            if (delBtn) {
+                if(confirm("Odatni o'chirmoqchimisiz?")) {
+                    habits = habits.filter(x => x.id !== delBtn.dataset.id);
+                    localStorage.setItem('eplanner_habits', JSON.stringify(habits));
+                    renderHabits();
+                }
+            }
+        });
+
+        document.getElementById('add-habit-btn').addEventListener('click', () => {
+            document.getElementById('habit-form').classList.toggle('hidden');
+        });
+        document.getElementById('cancel-habit-btn').addEventListener('click', () => {
+            document.getElementById('habit-form').classList.add('hidden');
+        });
+        document.getElementById('habit-form').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const text = document.getElementById('habit-input').value.trim();
+            const icon = document.getElementById('habit-icon-input').value.trim() || '📌';
+            if(text) {
+                habits.push({ id: 'h'+Date.now(), text, icon, streak: 0, lastCompleted: null });
+                localStorage.setItem('eplanner_habits', JSON.stringify(habits));
+                document.getElementById('habit-input').value = '';
+                document.getElementById('habit-icon-input').value = '';
+                document.getElementById('habit-form').classList.add('hidden');
+                renderHabits();
+            }
+        });
+
+        // --- 6. VAZIFALAR MANTIQI VA KANBAN ---
+        const viewListBtn = document.getElementById('view-list-btn');
+        const viewKanbanBtn = document.getElementById('view-kanban-btn');
+        const taskListEl = document.getElementById('task-list');
+        const kanbanBoardEl = document.getElementById('kanban-board');
+        const statusFilters = document.getElementById('status-filters');
+
+        function updateViewUI() {
+            if(currentView === 'list') {
+                viewListBtn.className = "px-3 py-1.5 rounded-md text-xs font-bold transition bg-white dark:bg-gray-700 text-gray-800 dark:text-white shadow-sm";
+                viewKanbanBtn.className = "px-3 py-1.5 rounded-md text-xs font-bold transition text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-white";
+                taskListEl.classList.remove('hidden'); kanbanBoardEl.classList.add('hidden');
+                statusFilters.style.opacity = '1'; statusFilters.style.pointerEvents = 'auto';
+            } else {
+                viewKanbanBtn.className = "px-3 py-1.5 rounded-md text-xs font-bold transition bg-white dark:bg-gray-700 text-gray-800 dark:text-white shadow-sm";
+                viewListBtn.className = "px-3 py-1.5 rounded-md text-xs font-bold transition text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-white";
+                kanbanBoardEl.classList.remove('hidden'); taskListEl.classList.add('hidden');
+                statusFilters.style.opacity = '0.5'; statusFilters.style.pointerEvents = 'none';
+            }
+            localStorage.setItem('eplanner_view', currentView);
+            renderTasks();
+        }
+        viewListBtn.addEventListener('click', () => { currentView = 'list'; updateViewUI(); });
+        viewKanbanBtn.addEventListener('click', () => { currentView = 'kanban'; updateViewUI(); });
+
+        function saveAndRender() {
+            localStorage.setItem('taskflow_v3', JSON.stringify(tasks));
+            renderTasks();
+            updateDashboard();
+        }
+
+        function handleTaskStatusChange(task, newStatus) {
+            if(task.status === newStatus) return;
+            
+            if(newStatus === 'done' && task.status !== 'done') {
+                addXP(task.dueDate ? 15 : 10);
+                task.completedAt = new Date().toISOString();
+                task.completed = true;
+                if(task.recurring && task.recurring !== 'none' && !task.nextSpawned) {
+                    task.nextSpawned = true;
+                    spawnRecurringTask(task);
+                }
+            } else if(task.status === 'done' && newStatus !== 'done') {
+                addXP(task.dueDate ? -15 : -10);
+                task.completedAt = null;
+                task.completed = false;
+            }
+            task.status = newStatus;
+        }
+
+        function spawnRecurringTask(oldTask) {
+            if(!oldTask.dueDate) return;
+            const oldD = new Date(oldTask.dueDate);
+            let nextD = new Date(oldD);
+            
+            if(oldTask.recurring === 'daily') nextD.setDate(nextD.getDate() + 1);
+            else if(oldTask.recurring === 'weekly') nextD.setDate(nextD.getDate() + 7);
+            else if(oldTask.recurring === 'monthly') nextD.setMonth(nextD.getMonth() + 1);
+
+            tasks.unshift({
+                id: Date.now().toString(), text: oldTask.text, category: oldTask.category, 
+                dueDate: nextD.toISOString(), recurring: oldTask.recurring,
+                status: 'todo', completed: false, completedAt: null
+            });
+            setTimeout(() => alert("Takrorlanuvchi vazifa keyingi muddat bilan avtomatik yaratildi!"), 500);
+        }
+
+        document.getElementById('task-form').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const text = document.getElementById('task-input').value.trim();
+            if (!text) return;
+
+            let parsedDate = null;
+            const dVal = document.getElementById('task-date').value;
+            if(dVal) {
+                const [d, t] = dVal.split(' '); const [day, month, year] = d.split('.');
+                parsedDate = new Date(`${year}-${month}-${day}T${t}:00`).toISOString();
+            }
+            const recVal = document.getElementById('task-recurring').value;
+
+            if (editingTaskId) {
+                const idx = tasks.findIndex(t => t.id === editingTaskId);
+                if (idx !== -1) {
+                    tasks[idx].text = text; tasks[idx].category = currentCategory; 
+                    tasks[idx].dueDate = parsedDate; tasks[idx].recurring = recVal;
+                }
+            } else {
+                tasks.unshift({
+                    id: Date.now().toString(), text: text, category: currentCategory, 
+                    dueDate: parsedDate, recurring: recVal,
+                    status: 'todo', completed: false, completedAt: null
+                });
+            }
+            resetForm(); saveAndRender();
+        });
+
+        function resetForm() {
+            editingTaskId = null;
+            document.getElementById('task-input').value = ''; fpDate.clear();
+            document.getElementById('task-recurring').value = 'none';
+            setCategoryUI("Shaxsiy");
+            document.getElementById('submit-btn').textContent = "Qo'shish";
+            document.getElementById('cancel-edit-btn').classList.add('hidden');
+            document.getElementById('edit-badge').classList.add('hidden');
+        }
+        document.getElementById('cancel-edit-btn').addEventListener('click', resetForm);
+
+        // UI Event Delegation
+        document.addEventListener('click', (e) => {
+            const item = e.target.closest('.task-item');
+            if(!item) return;
+            const id = item.dataset.id;
+            
+            if (e.target.closest('.delete-btn')) {
+                taskIdToDelete = id;
+                document.getElementById('delete-modal').classList.remove('hidden');
+                setTimeout(() => document.getElementById('delete-content').classList.remove('scale-95'), 10);
+            }
+            if (e.target.closest('.edit-btn')) {
+                const t = tasks.find(x => x.id === id);
+                if(t) {
+                    editingTaskId = id;
+                    document.getElementById('task-input').value = t.text;
+                    setCategoryUI(t.category);
+                    if(t.dueDate) fpDate.setDate(new Date(t.dueDate)); else fpDate.clear();
+                    document.getElementById('task-recurring').value = t.recurring || 'none';
+                    
+                    document.getElementById('submit-btn').textContent = "Saqlash";
+                    document.getElementById('cancel-edit-btn').classList.remove('hidden');
+                    document.getElementById('edit-badge').classList.remove('hidden');
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                }
+            }
+            if (e.target.classList.contains('checkbox-custom')) {
+                const task = tasks.find(t => t.id === id);
+                const newStat = (task.status === 'done') ? 'todo' : 'done';
+                handleTaskStatusChange(task, newStat);
+                saveAndRender();
+            }
+            if (e.target.closest('.status-badge-btn')) {
+                const task = tasks.find(t => t.id === id);
+                if(task.status === 'todo') handleTaskStatusChange(task, 'in_progress');
+                else if(task.status === 'in_progress') handleTaskStatusChange(task, 'todo');
+                saveAndRender();
+            }
+        });
+
+        // O'chirish Modali
+        document.getElementById('cancel-delete-btn').addEventListener('click', () => {
+            document.getElementById('delete-content').classList.add('scale-95');
+            setTimeout(() => document.getElementById('delete-modal').classList.add('hidden'), 200); taskIdToDelete = null;
+        });
+        document.getElementById('confirm-delete-btn').addEventListener('click', () => {
+            if(taskIdToDelete) {
+                const task = tasks.find(t => t.id === taskIdToDelete);
+                if(task && task.status === 'done') addXP(-10);
+                tasks = tasks.filter(t => t.id !== taskIdToDelete);
+                if(editingTaskId === taskIdToDelete) resetForm();
+                saveAndRender();
+            }
+            document.getElementById('delete-content').classList.add('scale-95');
+            setTimeout(() => document.getElementById('delete-modal').classList.add('hidden'), 200);
+        });
+
+        // --- SORTABLE JS ---
+        new Sortable(taskListEl, {
+            handle: '.drag-handle', animation: 200, ghostClass: 'sortable-ghost',
+            onEnd: function (evt) {
+                if (currentFilter !== 'all' || currentCategoryFilter !== 'all') {
+                    renderTasks(); alert("Tartiblash faqat barcha vazifalar ko'rsatilganda ishlaydi!"); return;
+                }
+                const movedItem = tasks.splice(evt.oldIndex, 1)[0];
+                tasks.splice(evt.newIndex, 0, movedItem);
+                saveAndRender();
+            }
+        });
+
+        const kanbanTodo = document.getElementById('kanban-todo');
+        const kanbanProgress = document.getElementById('kanban-progress');
+        const kanbanDone = document.getElementById('kanban-done');
+        
+        const kanbanOptions = {
+            group: 'kanban', animation: 150, ghostClass: 'sortable-ghost',
+            onEnd: function(evt) {
+                const taskId = evt.item.dataset.id;
+                const task = tasks.find(t => t.id === taskId);
+                const toStatus = evt.to.dataset.status; 
+                
+                if(task && task.status !== toStatus) {
+                    handleTaskStatusChange(task, toStatus);
+                }
+                saveAndRender();
+            }
+        };
+        new Sortable(kanbanTodo, kanbanOptions);
+        new Sortable(kanbanProgress, kanbanOptions);
+        new Sortable(kanbanDone, kanbanOptions);
+
+        function createTaskHTML(task) {
+            const isDone = task.status === 'done';
+            const isProg = task.status === 'in_progress';
+            const cat = categoryConfig[task.category] || categoryConfig["Boshqa"];
+            const isOverdue = task.dueDate && new Date(task.dueDate) < new Date() && !isDone;
+            const isDark = htmlEl.classList.contains('dark');
+
+            let dateText = '';
+            if(task.dueDate) {
+                const d = new Date(task.dueDate);
+                dateText = d.toDateString() === new Date().toDateString() ? `Bugun, ${d.toLocaleTimeString('uz-UZ',{hour:'2-digit',minute:'2-digit'})}` : `${String(d.getDate()).padStart(2,'0')}.${String(d.getMonth()+1).padStart(2,'0')}.${d.getFullYear()} ${d.toLocaleTimeString('uz-UZ',{hour:'2-digit',minute:'2-digit'})}`;
+            }
+
+            let statBadge = '';
+            if(isProg) statBadge = `<button class="status-badge-btn px-2 py-0.5 bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 text-[10px] rounded-md font-bold shadow-sm" title="Bajarilishi kerak holatiga qaytarish">Jarayonda</button>`;
+            else if(!isDone) statBadge = `<button class="status-badge-btn px-2 py-0.5 bg-gray-100 dark:bg-gray-800 text-gray-500 text-[10px] rounded-md font-bold opacity-0 group-hover:opacity-100 transition-opacity" title="Jarayonda deb belgilash">Boshlash</button>`;
+            
+            const recurIcon = task.recurring && task.recurring !== 'none' ? `<i class="fa-solid fa-rotate text-brandYellow" title="Takrorlanuvchi"></i>` : '';
+
+            return `
+                <div class="flex items-start sm:items-center gap-3 flex-1 min-w-0 w-full">
+                    <i class="fa-solid fa-grip-vertical text-gray-300 dark:text-gray-600 hover:text-gray-500 drag-handle py-2 text-lg ${currentView === 'kanban' ? 'hidden' : ''}"></i>
+                    <div class="pt-1 sm:pt-0 flex-shrink-0">
+                        <input type="checkbox" class="checkbox-custom" ${isDone ? 'checked' : ''}>
+                    </div>
+                    <div class="flex-1 min-w-0 w-full break-words">
+                        <div class="flex items-center gap-2 mb-1.5">
+                            <p class="text-base sm:text-lg ${isDone ? 'text-gray-400 dark:text-gray-500 line-through' : 'text-gray-800 dark:text-gray-100'} font-medium transition-colors">
+                                ${task.text}
+                            </p>
+                            ${recurIcon}
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2 sm:gap-3 text-xs">
+                            <span class="flex items-center gap-1.5 ${isDark ? cat.colorDark : cat.colorLight} ${isDark ? cat.bgDark : cat.bgLight} px-2.5 py-1 rounded-md text-[10px] sm:text-[11px] font-bold border border-gray-100 dark:border-gray-700/50 transition-colors">
+                                <i class="fa-solid ${cat.icon}"></i> ${task.category}
+                            </span>
+                            ${dateText ? `<span class="flex items-center gap-1.5 ${isOverdue ? 'text-red-500' : 'text-gray-500'} font-medium"><i class="fa-regular fa-calendar"></i> ${dateText}</span>` : ''}
+                            ${statBadge}
+                        </div>
+                    </div>
+                </div>
+                <div class="flex items-center justify-end gap-1 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity ml-auto sm:ml-2 mt-2 sm:mt-0 pt-2 sm:pt-0 border-t border-gray-100 dark:border-transparent sm:border-0 w-full sm:w-auto">
+                    <button class="edit-btn p-2 text-gray-400 hover:text-brandYellow rounded-lg transition-all"><i class="fa-solid fa-pen"></i></button>
+                    <button class="delete-btn p-2 text-gray-400 hover:text-red-500 rounded-lg transition-all"><i class="fa-solid fa-trash-can"></i></button>
+                </div>
+            `;
+        }
+
+        function renderTasks() {
+            let filtered = tasks;
+            if (currentCategoryFilter !== 'all') filtered = filtered.filter(t => t.category === currentCategoryFilter);
+            
+            const total = tasks.length; const doneCnt = tasks.filter(t => t.status === 'done').length;
+            const progress = total === 0 ? 0 : Math.round((doneCnt / total) * 100);
+            document.getElementById('progress-bar').style.width = `${progress}%`;
+            document.getElementById('progress-text').textContent = `${progress}%`;
+
+            if(currentView === 'list') {
+                if (currentFilter !== 'all') filtered = filtered.filter(t => t.status === currentFilter);
+                
+                taskListEl.innerHTML = '';
+                if(filtered.length === 0) showEmptyState(true); else {
+                    showEmptyState(false);
+                    filtered.forEach(task => {
+                        const li = document.createElement('li');
+                        li.className = `task-item group flex flex-col sm:flex-row sm:items-center justify-between p-4 bg-panelLight dark:bg-panelDark rounded-xl border ${task.status==='done' ? 'border-gray-200 dark:border-gray-800 opacity-60 bg-gray-50/50 dark:bg-panelDark/50' : 'border-gray-200 dark:border-gray-800 shadow-sm hover:border-gray-300 dark:hover:border-gray-700'} transition-all gap-3 sm:gap-0`;
+                        li.dataset.id = task.id;
+                        li.innerHTML = createTaskHTML(task);
+                        taskListEl.appendChild(li);
+                    });
+                }
+            } else {
+                kanbanTodo.innerHTML = ''; kanbanProgress.innerHTML = ''; kanbanDone.innerHTML = '';
+                showEmptyState(false); 
+                
+                filtered.forEach(task => {
+                    const li = document.createElement('li');
+                    li.className = `task-item group flex flex-col p-3 bg-panelLight dark:bg-[#181a20] rounded-xl border ${task.status==='done' ? 'opacity-60' : 'shadow-sm hover:shadow-md'} border-gray-200 dark:border-gray-700 transition-all cursor-grab active:cursor-grabbing`;
+                    li.dataset.id = task.id;
+                    li.innerHTML = createTaskHTML(task);
+                    
+                    if(task.status === 'todo') kanbanTodo.appendChild(li);
+                    else if(task.status === 'in_progress') kanbanProgress.appendChild(li);
+                    else if(task.status === 'done') kanbanDone.appendChild(li);
+                });
+            }
+        }
+
+        function showEmptyState(show) {
+            const e = document.getElementById('empty-state');
+            if(show) { e.classList.remove('hidden'); e.classList.add('flex'); }
+            else { e.classList.add('hidden'); e.classList.remove('flex'); }
+        }
+
+        // --- 7. ULASHISH, GRAFIK YUKLASH VA BOSHQA FUNKSIYALAR ---
+        document.querySelectorAll('.filter-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.filter-btn').forEach(b => { b.classList.remove('bg-gray-800', 'text-white', 'dark:bg-gray-200', 'dark:text-gray-900', 'shadow-sm', 'font-bold'); b.classList.add('text-gray-500', 'dark:text-gray-400', 'font-semibold'); });
+                btn.classList.add('bg-gray-800', 'text-white', 'dark:bg-gray-200', 'dark:text-gray-900', 'shadow-sm', 'font-bold'); btn.classList.remove('text-gray-500', 'dark:text-gray-400', 'font-semibold');
+                currentFilter = btn.dataset.filter; renderTasks();
+            });
+        });
+
+        document.getElementById('share-tasks-btn').addEventListener('click', () => {
+            const activeTasks = tasks.filter(t => !t.completed);
+            if (activeTasks.length === 0) { alert("Ulashish uchun faol vazifalar yo'q!"); return; }
+            
+            let shareText = `📝 ePlanner - Bugungi Vazifalar:\n\n`;
+            activeTasks.forEach((t, i) => {
+                let dText = t.dueDate ? ` (⏰ ${new Date(t.dueDate).toLocaleTimeString('uz-UZ', {hour:'2-digit', minute:'2-digit'})})` : '';
+                shareText += `${i+1}. ${t.text} - [${t.category}]${dText}\n`;
+            });
+            shareText += `\n🎯 Lvl: ${userStats.level} | Bajarishga tayyor!`;
+
+            if (navigator.share) { navigator.share({ title: 'Mening Vazifalarim', text: shareText }).catch(console.error); } 
+            else {
+                const tempInput = document.createElement('textarea'); tempInput.value = shareText;
+                document.body.appendChild(tempInput); tempInput.select(); document.execCommand('copy'); document.body.removeChild(tempInput);
+                alert("Vazifalar ro'yxati nusxalandi!");
+            }
+        });
+
+        document.getElementById('export-chart-btn').addEventListener('click', () => {
+            if(!activityChartInstance) return;
+            const a = document.createElement('a');
+            a.href = activityChartInstance.toBase64Image('image/png', 1);
+            a.download = `ePlanner_Statistika_${new Date().toISOString().split('T')[0]}.png`;
+            a.click();
+        });
+
+        // --- DASHBOARD ---
+        const dashboardBtn = document.getElementById('dashboard-toggle-btn');
+        const dashboardPanel = document.getElementById('dashboard-panel');
+        
+        dashboardBtn.addEventListener('click', () => {
+            dashboardPanel.classList.toggle('hidden');
+            if(!dashboardPanel.classList.contains('hidden')) {
+                dashboardBtn.classList.add('ring-2', 'ring-blue-400', 'bg-blue-50', 'dark:bg-blue-900/30');
+                updateDashboard();
+            } else {
+                dashboardBtn.classList.remove('ring-2', 'ring-blue-400', 'bg-blue-50', 'dark:bg-blue-900/30');
+            }
+        });
+
+        const customCanvasBackgroundColor = {
+            id: 'customCanvasBackgroundColor',
+            beforeDraw: (chart, args, options) => {
+                const {ctx} = chart; ctx.save(); ctx.globalCompositeOperation = 'destination-over';
+                ctx.fillStyle = options.color || '#ffffff'; ctx.fillRect(0, 0, chart.width, chart.height); ctx.restore();
+            }
+        };
+
+        function updateDashboard() {
+            if(dashboardPanel.classList.contains('hidden')) return;
+            const now = new Date(); const thisMonth = now.getMonth(); const thisYear = now.getFullYear();
+            const completedThisMonth = tasks.filter(t => t.completed && t.completedAt && new Date(t.completedAt).getMonth() === thisMonth && new Date(t.completedAt).getFullYear() === thisYear).length;
+            document.getElementById('month-completed').textContent = `${completedThisMonth} ta`;
+
+            let streak = 0;
+            for(let i=0; i<30; i++) {
+                const checkDate = new Date(); checkDate.setDate(now.getDate() - i);
+                const hasTask = tasks.some(t => t.completed && t.completedAt && new Date(t.completedAt).toDateString() === checkDate.toDateString());
+                if(hasTask) streak++; else if (i !== 0) break;
+            }
+            document.getElementById('streak-count').textContent = `${streak} kun`;
+
+            const labels = []; const data = [];
+            for(let i=6; i>=0; i--) {
+                const d = new Date(); d.setDate(now.getDate() - i);
+                labels.push(d.toLocaleDateString('uz-UZ', {weekday:'short'}));
+                const count = tasks.filter(t => t.completed && t.completedAt && new Date(t.completedAt).toDateString() === d.toDateString()).length;
+                data.push(count);
+            }
+            renderChart(labels, data);
+        }
+
+        function renderChart(labels, data) {
+            const ctx = document.getElementById('activityChart').getContext('2d');
+            const isDark = htmlEl.classList.contains('dark');
+            const textColor = isDark ? '#9ca3af' : '#6b7280';
+            const gridColor = isDark ? '#374151' : '#e5e7eb';
+            const bgColor = isDark ? '#0f1115' : '#ffffff';
+
+            if(activityChartInstance) activityChartInstance.destroy();
+            activityChartInstance = new Chart(ctx, {
+                type: 'bar',
+                data: { labels: labels, datasets: [{ label: 'Bajarildi', data: data, backgroundColor: '#00d0b0', borderRadius: 4, barThickness: 12 }] },
+                options: {
+                    responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, customCanvasBackgroundColor: { color: bgColor } },
+                    scales: { y: { beginAtZero: true, ticks: { stepSize: 1, color: textColor }, grid: { color: gridColor } }, x: { ticks: { color: textColor }, grid: { display: false } } }
+                },
+                plugins: [customCanvasBackgroundColor]
+            });
+        }
+        function updateChartColors(theme) {
+            if(!activityChartInstance) return;
+            const textColor = theme === 'dark' ? '#9ca3af' : '#6b7280';
+            const gridColor = theme === 'dark' ? '#374151' : '#e5e7eb';
+            const bgColor = theme === 'dark' ? '#0f1115' : '#ffffff';
+            activityChartInstance.options.scales.y.ticks.color = textColor;
+            activityChartInstance.options.scales.x.ticks.color = textColor;
+            activityChartInstance.options.scales.y.grid.color = gridColor;
+            activityChartInstance.options.plugins.customCanvasBackgroundColor.color = bgColor;
+            activityChartInstance.update();
+        }
+
+        // --- POMODORO ---
+        const focusBtn = document.getElementById('focus-btn');
+        const pomodoroModal = document.getElementById('pomodoro-modal');
+        const pomodoroContent = document.getElementById('pomodoro-content');
+        const closePomodoro = document.getElementById('close-pomodoro');
+        const timerDisplay = document.getElementById('pomodoro-time');
+        const startBtn = document.getElementById('pomodoro-start');
+        const resetBtn = document.getElementById('pomodoro-reset');
+        const ring = document.getElementById('pomodoro-circle');
+        
+        let pomodoroInterval; let timeLeft = 25 * 60; let isRunning = false; let isWorkMode = true;
+        const totalWork = 25 * 60; const totalBreak = 5 * 60; const ringCircumference = 553;
+
+        focusBtn.addEventListener('click', () => { pomodoroModal.classList.remove('hidden'); setTimeout(() => pomodoroContent.classList.remove('scale-95'), 10); });
+        closePomodoro.addEventListener('click', () => { pomodoroContent.classList.add('scale-95'); setTimeout(() => pomodoroModal.classList.add('hidden'), 300); });
+
+        document.getElementById('pomodoro-mode-work').addEventListener('click', (e) => {
+            if(isRunning) return; isWorkMode = true; timeLeft = totalWork;
+            e.target.className = "px-3 py-1 bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-400 rounded-full text-xs font-bold transition";
+            document.getElementById('pomodoro-mode-break').className = "px-3 py-1 bg-transparent text-gray-500 hover:bg-green-50 dark:hover:bg-green-900/20 hover:text-green-600 dark:hover:text-green-400 rounded-full text-xs font-bold transition";
+            ring.classList.replace('text-green-500', 'text-red-500'); updateTimerDisplay();
+        });
+        document.getElementById('pomodoro-mode-break').addEventListener('click', (e) => {
+            if(isRunning) return; isWorkMode = false; timeLeft = totalBreak;
+            e.target.className = "px-3 py-1 bg-green-100 dark:bg-green-900/30 text-green-600 dark:text-green-400 rounded-full text-xs font-bold transition";
+            document.getElementById('pomodoro-mode-work').className = "px-3 py-1 bg-transparent text-gray-500 hover:bg-red-50 dark:hover:bg-red-900/20 hover:text-red-600 dark:hover:text-red-400 rounded-full text-xs font-bold transition";
+            ring.classList.replace('text-red-500', 'text-green-500'); updateTimerDisplay();
+        });
+
+        function updateTimerDisplay() {
+            const m = Math.floor(timeLeft / 60).toString().padStart(2, '0');
+            const s = (timeLeft % 60).toString().padStart(2, '0');
+            timerDisplay.textContent = `${m}:${s}`;
+            ring.style.strokeDashoffset = ringCircumference - ((timeLeft / (isWorkMode ? totalWork : totalBreak)) * ringCircumference);
+        }
+
+        startBtn.addEventListener('click', () => {
+            if(isRunning) {
+                clearInterval(pomodoroInterval); isRunning = false; startBtn.textContent = "Davom etish"; startBtn.classList.replace('bg-yellow-500', 'bg-brandYellow');
+            } else {
+                isRunning = true; startBtn.textContent = "To'xtatish (Pauza)"; startBtn.classList.replace('bg-brandYellow', 'bg-yellow-500');
+                pomodoroInterval = setInterval(() => {
+                    timeLeft--; updateTimerDisplay();
+                    if(timeLeft <= 0) {
+                        clearInterval(pomodoroInterval); isRunning = false; startBtn.textContent = "Boshlash";
+                        setTimeout(() => alert(isWorkMode ? "Vaqt tugadi! Dam olish vaqti keldi!" : "Dam olish tugadi! Ishga qaytish vaqti keldi!"), 100);
+                    }
+                }, 1000);
+            }
+        });
+
+        resetBtn.addEventListener('click', () => {
+            clearInterval(pomodoroInterval); isRunning = false; timeLeft = isWorkMode ? totalWork : totalBreak;
+            startBtn.textContent = "Boshlash"; startBtn.classList.replace('bg-yellow-500', 'bg-brandYellow'); updateTimerDisplay();
+        });
+
+        // Barcha komponentlarni yakuniy init qilish
+        updateTimerDisplay();
+        updateViewUI();
+        updateXPUI();
+        renderHabits();
+        
+        isAppInitialized = true; // Setup tugadi va dastur to'liq yuklandi
+    </script>
+</body>
+</html>
